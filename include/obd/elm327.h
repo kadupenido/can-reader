@@ -25,6 +25,11 @@ public:
 
     bool sendObdHex(const char* mode_pid, ElmResponse& out, uint32_t timeout_ms = 6000);
 
+    void clearLockedEcuHeader();
+    void setLockedEcuHeader(uint32_t header);
+    uint32_t lockedEcuHeader() const;
+    bool hasLockedEcuHeader() const;
+
 private:
     bool waitForPrompt(ElmResponse& out, uint32_t timeout_ms);
     void appendRx(const char* s, size_t len);
@@ -34,4 +39,5 @@ private:
     mutable std::mutex rx_mutex_;
     char rx_buf_[512];
     size_t rx_len_ = 0;
+    uint32_t locked_ecu_header_ = 0;
 };

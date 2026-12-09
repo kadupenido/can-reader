@@ -1,7 +1,6 @@
 #include "storage/sd_log.h"
 #include <SD_MMC.h>
 #include <FS.h>
-#include <time.h>
 #include <cstring>
 
 static const char* kLogDir = "/logs";
@@ -36,15 +35,42 @@ bool sdLogStartSession() {
     if (!log_file) {
         return false;
     }
-    log_file.println("ms,pid,value,text");
+    log_file.println("ms,pid,nome,valor,unidade,leitura");
     return true;
 }
 
-void sdLogRow(uint32_t ms, uint8_t pid, float value, const char* text) {
+static void printCsvField(File& file, const char* field) {
+    if (!field) {
+        return;
+    }
+    bool quote = strchr(field, ',') != nullptr || strchr(field, '"') != nullptr;
+    if (!quote) {
+        file.print(field);
+        return;
+    }
+    file.print('"');
+    for (const char* p = field; *p; ++p) {
+        if (*p == '"') {
+            file.print("\"\"");
+        } else {
+            file.write(static_cast<uint8_t>(*p));
+        }
+    }
+    file.print('"');
+}
+
+void sdLogRow(uint32_t ms, uint8_t pid, const char* name, float value, const char* unit,
+              const char* reading) {
     if (!log_file) {
         return;
     }
-    log_file.printf("%lu,0x%02X,%.3f,%s\n", static_cast<unsigned long>(ms), pid, value, text ? text : "");
+    log_file.printf("%lu,0x%02X,", static_cast<unsigned long>(ms), pid);
+    printCsvField(log_file, name ? name : "");
+    log_file.printf(",%.3f,", value);
+    printCsvField(log_file, unit ? unit : "");
+    log_file.print(',');
+    printCsvField(log_file, reading ? reading : "");
+    log_file.println();
     log_rows_since_flush++;
     if (log_rows_since_flush >= 10) {
         log_file.flush();

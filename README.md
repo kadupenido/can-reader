@@ -21,8 +21,8 @@ pio run -e es3c35p -t upload
 
 1. Ligue a ignição do veículo e pareie o adaptador OBD2 BLE se o fabricante exigir.
 2. Na aba **Conectar**, toque em **Buscar adaptadores** e escolha o dongle na lista.
-3. **Ao vivo** mostra RPM, velocidade e outros sinais principais.
-4. **PIDs** lista todos os parâmetros suportados pelo veículo.
+3. **Painéis** escolhe a seção (Motor, Combustível, Emissões, Sistema, Elétrico, Outros) e mostra cartões com valores já tratados.
+4. **PIDs** lista todos os parâmetros suportados pelo veículo (inclusive os só em hexadecimal).
 5. **Falhas** exibe DTCs e VIN quando disponível.
 6. **Config**: **Gravar PIDs (CSV)** em `/sdcard/logs/session_*.csv`, **Log de erros** em `/sdcard/logs/diag.log` (boot, WARN/ERROR e último panic), e desconexão Bluetooth.
 

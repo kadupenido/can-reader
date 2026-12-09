@@ -26,10 +26,26 @@ void Elm327::onRxData(const uint8_t* data, size_t len) {
 
 static void trimPayload(char* payload, size_t cap) {
     for (size_t i = 0; i < cap && payload[i]; i++) {
-        if (payload[i] == '\r' || payload[i] == '\n' || payload[i] == '>') {
-            payload[i] = ' ';
+        if (payload[i] == '\r' || payload[i] == '>') {
+            payload[i] = '\n';
         }
     }
+}
+
+void Elm327::clearLockedEcuHeader() {
+    locked_ecu_header_ = 0;
+}
+
+void Elm327::setLockedEcuHeader(uint32_t header) {
+    locked_ecu_header_ = header;
+}
+
+uint32_t Elm327::lockedEcuHeader() const {
+    return locked_ecu_header_;
+}
+
+bool Elm327::hasLockedEcuHeader() const {
+    return locked_ecu_header_ != 0;
 }
 
 bool Elm327::waitForPrompt(ElmResponse& out, uint32_t timeout_ms) {
@@ -90,8 +106,9 @@ bool Elm327::sendCommand(const char* cmd, ElmResponse& out, uint32_t timeout_ms)
 }
 
 bool Elm327::initialize(ElmResponse& version_out, char* protocol_out, size_t protocol_len) {
+    clearLockedEcuHeader();
     ElmResponse r{};
-    const char* init_cmds[] = {"ATZ", "ATE0", "ATL0", "ATH0", "ATSP0", "ATST64", "ATCAF1"};
+    const char* init_cmds[] = {"ATZ", "ATE0", "ATL0", "ATH1", "ATSP0", "ATST64", "ATCAF1"};
     for (const char* cmd : init_cmds) {
         const uint32_t t = (cmd[2] == 'Z') ? 5000 : 2500;
         APP_LOG_I("elm", "init enviando %s", cmd);

@@ -453,8 +453,10 @@ static void pollObd() {
         pr.support = PidSupport::Supported;
         g_app.setLastObdRaw(raw);
         pidDecode(pid, data, dlen, pr.value, pr.text, sizeof(pr.text));
-        if (g_app.sdLogging()) {
-            sdLogRow(now, pid, pr.value, pr.text);
+        if (g_app.sdLogging() && pidMetaIsLoggable(pid)) {
+            const PidMeta* meta = pidMetaFor(pid);
+            sdLogRow(now, pid, meta ? meta->name_pt : "PID", pr.value,
+                     (meta && meta->unit[0]) ? meta->unit : "", pr.text);
         }
     } else {
         pr.support = PidSupport::NoData;

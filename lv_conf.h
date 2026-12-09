@@ -48,5 +48,6 @@
 #define LV_USE_TABVIEW 1
 #define LV_USE_BAR 1
 #define LV_USE_SPINNER 1
+#define LV_USE_TABLE 1
 
 #endif

@@ -16,7 +16,7 @@ Consequência: um adaptador que o celular lista mas que só anuncia SPP não apa
 
 Contexto: a Wikipedia lista dezenas de PIDs padronizados; nem todo ECU implementa todos, e uma tela de 320×480 não comporta um painel com tudo ao mesmo tempo.
 
-Escolha: descobrir o que o carro responde no Mode 01, mostrar os principais em cartões (Ao vivo) e o restante numa lista. Incluir códigos de falha (Mode 03) e VIN (Mode 09 PID 02). Não apagar DTCs nesta versão.
+Escolha: descobrir o que o carro responde no Mode 01, mostrar valores decodificados em cartões por seção (aba Painéis) e manter a lista completa na aba PIDs. Incluir códigos de falha (Mode 03) e VIN (Mode 09 PID 02). Não apagar DTCs nesta versão.
 
 Consequência: a lista é a do veículo, não a da Wikipedia. PID sem fórmula conhecida aparece em hexadecimal.
 
@@ -24,7 +24,7 @@ Consequência: a lista é a do veículo, não a da Wikipedia. PID sem fórmula c
 
 Contexto: a tela é portrait 320×480, com toque, e o uso é no carro.
 
-Escolha: visual de aplicativo de celular, tema escuro, textos em português, barra de abas embaixo (Conectar, Ao vivo, PIDs, Falhas, Config).
+Escolha: visual de aplicativo de celular, tema escuro, textos em português, barra de abas embaixo (Conectar, Painéis, PIDs, Falhas, Config).
 
 Consequência: cinco superfícies fixas. Não há fluxo só de assistente nem gauges como tela principal.
 
@@ -106,13 +106,13 @@ Consequência: pareamento com PIN (`1234` / `0000`) ainda não existe. Se o dong
 
 ## OBD e ISO 15765-4
 
-### Cabeçalhos desligados
+### Cabeçalhos CAN e ECU do motor
 
-Contexto: o carro de teste usa ISO 15765-4 (CAN). Com `ATH1` o ELM327 devolve linhas como `7E8 04 41 0C 1A F0`. O parser tratava os primeiros bytes como a resposta OBD, lia `7E` em vez de `41`, falhava em todo PID e a tela ficava em "s/ dado". A descoberta por bitmap falhava do mesmo jeito e caía numa lista fixa de cerca de 18 PIDs.
+Contexto: em ISO 15765-4 o ELM327 costuma listar várias ECUs na mesma resposta (`7E8 … 41 …` na mesma linha ou em linhas seguidas). Com cabeçalhos desligados (`ATH0`) e um parser que colava nibbles através do espaço (`7E8` virava `7E 80`), a leitura quebrava; desligar o cabeçalho e cortar no primeiro `41` ainda misturava quadros de outro módulo no buffer de um PID.
 
-Escolha: init `ATZ`, `ATE0`, `ATL0`, `ATH0`, `ATSP0`, `ATST64` (~100 ms de timeout da ECU), `ATCAF1`. Se `0100` não responder, tentar `ATSP6` (CAN 11 bit, 500 kbit/s, o caso mais comum desse padrão). Ler `ATDP` e `ATDPN` e mostrar na Config.
+Escolha: init com `ATH1`. O payload mantém quebra de linha; cada linha vira tokens hex (o token `7E8` não vira dois bytes). No `0100`, trava o cabeçalho da linha cujo bitmap de PIDs tem mais bits setados (normalmente a ECU do motor). Leituras seguintes ignoram as outras linhas. O dado de um PID para no próximo `41` ou `7F` na mesma linha. Se a resposta vier sem cabeçalho, cai no modo antigo por bytes. Comandos: `ATZ`, `ATE0`, `ATL0`, `ATH1`, `ATSP0`, `ATST64`, `ATCAF1`; se `0100` falhar, `ATSP6`.
 
-Consequência: a resposta esperada passa a ser `41 0C ...`. O parser ainda procura o byte `41` (ou `43` nos DTCs) em qualquer posição, para o caso de sobrar um cabeçalho. Há uma pausa de cerca de 35 ms depois de cada escrita BLE antes de esperar o `>`, porque alguns módulos FFF0 fragmentam a notificação.
+Consequência: bitmap e poll usam só a ECU escolhida. Há pausa de cerca de 35 ms depois de cada escrita BLE antes de esperar o `>`, porque alguns módulos FFF0 fragmentam a notificação.
 
 ### Descoberta pelo bitmap, não pela Wikipedia
 
@@ -142,11 +142,11 @@ Consequência: o BSS cresce um pouco; o boot deixa de reiniciar só por copiar o
 
 ### UI pesada ao ficar Ready
 
-Contexto: ao conectar e passar o ELM327, o link ficava `Ready` com dezenas de PIDs. O `loopTask` voltava a estourar a pilha: `appUiTick` → `refresh_live` / `refresh_pids_list` dentro do `lv_timer_handler`, com criação de até 128 itens LVGL no mesmo tick.
+Contexto: ao conectar e passar o ELM327, o link ficava `Ready` com dezenas de PIDs. O `loopTask` voltava a estourar a pilha: `appUiTick` montava muitos widgets LVGL no mesmo tick dentro do `lv_timer_handler`.
 
-Escolha: cartões Ao vivo e lista de PIDs leem só o `AppSnapshot` (sem `g_app.getPid` no meio do tick). A lista de PIDs é montada em fatias de 10 itens por atualização de UI (~200 ms). `ARDUINO_LOOP_STACK_SIZE` subiu para 24576.
+Escolha: Painéis e lista de PIDs leem só o `AppSnapshot` (sem `g_app.getPid` no meio do tick). Cartões da seção ativa e linhas da tabela PIDs são montados em fatias (~4 e ~10 itens por tick, ~200 ms). `ARDUINO_LOOP_STACK_SIZE` subiu para 24576.
 
-Consequência: a aba PIDs preenche aos poucos após a conexão; o pico de pilha na transição para `Ready` cai bastante.
+Consequência: Painéis e PIDs preenchem aos poucos após a conexão; o pico de pilha na transição para `Ready` cai bastante.
 
 ## Fora desta versão
 

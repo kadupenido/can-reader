@@ -18,6 +18,7 @@ public:
     bool probeEcu();
 
 private:
+    void lockEcuFromPayload(const char* payload, uint8_t mode, uint8_t pid);
     bool parseObdPayload(const char* payload, uint8_t expected_mode, uint8_t expected_pid,
                          uint8_t* data_out, size_t max_out, size_t& len_out);
 

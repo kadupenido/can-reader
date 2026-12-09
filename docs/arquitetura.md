@@ -18,7 +18,7 @@ O codec de áudio ES8311 (alto-falante e microfone) não entra nesta versão.
 A interface e o rádio não rodam na mesma task. A task `loop` do Arduino cuida do LVGL. Uma task FreeRTOS no núcleo 0 (`obd`) faz scan BLE, comandos AT e leitura OBD.
 
 - **Tela** — [`src/bsp/display.cpp`](../src/bsp/display.cpp). LovyanGFX (biblioteca ES3C35P) desenha num sprite em PSRAM do tamanho da tela. O LVGL faz flush parcial nesse sprite. No último pedaço do frame o sprite inteiro vai para o painel com `pushSprite(0, 0)`. O touch vira um `lv_indev` de ponteiro.
-- **Interface** — [`src/ui/app_ui.cpp`](../src/ui/app_ui.cpp). LVGL 9, tema escuro, cinco abas na barra inferior: Conectar, Ao vivo, PIDs, Falhas e Config. Textos em português, fontes DejaVu com Latin-1 (`src/fonts/`).
+- **Interface** — [`src/ui/app_ui.cpp`](../src/ui/app_ui.cpp). LVGL 9, tema escuro, cinco abas na barra inferior: Conectar, Painéis, PIDs, Falhas e Config. A aba Painéis agrupa por seção (Motor, Combustível, Emissões, etc.) em cartões com valores decodificados; PIDs mantém a lista completa. Textos em português, fontes DejaVu com Latin-1 (`src/fonts/`).
 - **Estado** — [`include/app_state.h`](../include/app_state.h) e [`src/app_state.cpp`](../src/app_state.cpp). Um mutex guarda link, lista BLE, PIDs, DTCs, VIN, protocolo e flags de SD. A UI lê um `AppSnapshot` estático (a estrutura é grande demais para a pilha do `loop`).
 - **BLE** — [`src/ble/obd_ble.cpp`](../src/ble/obd_ble.cpp). NimBLE faz scan, conexão e GATT. A UI só enfileira comandos (`ObdBleCommand`); a task `obd` executa.
 - **ELM327** — [`src/obd/elm327.cpp`](../src/obd/elm327.cpp). Um comando AT por vez, espera o prompt `>`, timeouts de alguns segundos.
