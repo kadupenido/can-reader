@@ -449,7 +449,7 @@ static void pollObd() {
     char raw[96];
     PidReading pr{};
     pr.pid = pid;
-    if (session.readPid(pid, data, dlen, raw, sizeof(raw))) {
+    if (session.readPid(pid, data, sizeof(data), dlen, raw, sizeof(raw))) {
         pr.support = PidSupport::Supported;
         g_app.setLastObdRaw(raw);
         pidDecode(pid, data, dlen, pr.value, pr.text, sizeof(pr.text));

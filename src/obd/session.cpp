@@ -1,5 +1,6 @@
 #include "obd/session.h"
 #include "obd/pid_table.h"
+#include "storage/app_log.h"
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -34,11 +35,14 @@ static bool parseHexBytes(const char* text, uint8_t* out, size_t max_len, size_t
 }
 
 static bool extractModePid(const uint8_t* bytes, size_t blen, uint8_t mode, uint8_t pid,
-                           uint8_t* data_out, size_t& len_out) {
+                           uint8_t* data_out, size_t max_out, size_t& len_out) {
+    len_out = 0;
     const uint8_t expect = static_cast<uint8_t>(mode + 0x40);
     for (size_t i = 0; i + 1 < blen; i++) {
         if (bytes[i] == expect && (pid == 0xFF || bytes[i + 1] == pid)) {
-            len_out = (i + 2 < blen) ? blen - i - 2 : 0;
+            const size_t avail = (i + 2 < blen) ? blen - i - 2 : 0;
+            // Varias ECUs vem concatenadas no mesmo texto. So cabe o destino.
+            len_out = avail > max_out ? max_out : avail;
             if (len_out > 0 && data_out) {
                 memcpy(data_out, bytes + i + 2, len_out);
             }
@@ -57,13 +61,17 @@ static void dtcFromBytes(uint8_t a, uint8_t b, char* code, size_t code_len) {
 ObdSession::ObdSession(Elm327& elm) : elm_(elm) {}
 
 bool ObdSession::parseObdPayload(const char* payload, uint8_t expected_mode, uint8_t expected_pid,
-                                 uint8_t* data_out, size_t& len_out) {
+                                 uint8_t* data_out, size_t max_out, size_t& len_out) {
+    len_out = 0;
     uint8_t bytes[96];
     size_t blen = 0;
+    if (!payload || !data_out || max_out == 0) {
+        return false;
+    }
     if (!parseHexBytes(payload, bytes, sizeof(bytes), blen) || blen < 2) {
         return false;
     }
-    return extractModePid(bytes, blen, expected_mode, expected_pid, data_out, len_out);
+    return extractModePid(bytes, blen, expected_mode, expected_pid, data_out, max_out, len_out);
 }
 
 bool ObdSession::discoverSupportedPids(std::vector<uint8_t>& out_pids, bool* used_fallback) {
@@ -77,17 +85,29 @@ bool ObdSession::discoverSupportedPids(std::vector<uint8_t>& out_pids, bool* use
         char cmd[8];
         snprintf(cmd, sizeof(cmd), "01%02X", base);
         ElmResponse r{};
-        if (!elm_.sendObdHex(cmd, r, 8000) || r.no_data) {
+        APP_LOG_I("obd", "bitmap consultando %s", cmd);
+        if (!elm_.sendObdHex(cmd, r, 8000)) {
+            APP_LOG_W("obd", "bitmap 01%02X timeout", base);
             if (base >= 0x40 && out_pids.size() > 0) {
                 break;
             }
             continue;
         }
-        uint8_t data[8];
-        size_t dlen = 0;
-        if (!parseObdPayload(r.payload, 0x01, base, data, dlen) || dlen < 4) {
+        if (r.no_data) {
+            APP_LOG_I("obd", "bitmap 01%02X sem dado", base);
+            if (base >= 0x40 && out_pids.size() > 0) {
+                break;
+            }
             continue;
         }
+        uint8_t data[4];
+        size_t dlen = 0;
+        if (!parseObdPayload(r.payload, 0x01, base, data, sizeof(data), dlen) || dlen < 4) {
+            APP_LOG_W("obd", "bitmap 01%02X invalido raw=%s", base, r.payload);
+            continue;
+        }
+        APP_LOG_I("obd", "bitmap 01%02X %02X %02X %02X %02X", base, data[0], data[1], data[2],
+                  data[3]);
         bool any_bit = false;
         for (uint8_t bit = 0; bit < 32; bit++) {
             const uint8_t byte_idx = bit / 8;
@@ -114,11 +134,13 @@ bool ObdSession::discoverSupportedPids(std::vector<uint8_t>& out_pids, bool* use
             *used_fallback = true;
         }
     }
+    APP_LOG_I("obd", "PIDs no bitmap=%u fallback=%d", static_cast<unsigned>(out_pids.size()),
+              (used_fallback && *used_fallback) ? 1 : 0);
     return !out_pids.empty();
 }
 
-bool ObdSession::readPid(uint8_t pid, uint8_t* data_out, size_t& len_out, char* raw_out,
-                         size_t raw_len) {
+bool ObdSession::readPid(uint8_t pid, uint8_t* data_out, size_t max_out, size_t& len_out,
+                         char* raw_out, size_t raw_len) {
     char cmd[8];
     snprintf(cmd, sizeof(cmd), "01%02X", pid);
     ElmResponse r{};
@@ -135,17 +157,17 @@ bool ObdSession::readPid(uint8_t pid, uint8_t* data_out, size_t& len_out, char* 
 #ifdef OBD_DEBUG
     Serial.printf("PID %02X: %s\n", pid, r.payload);
 #endif
-    return parseObdPayload(r.payload, 0x01, pid, data_out, len_out);
+    return parseObdPayload(r.payload, 0x01, pid, data_out, max_out, len_out);
 }
 
 bool ObdSession::probeEcu() {
     uint8_t data[8];
     size_t len = 0;
-    if (readPid(0x0C, data, len) && len > 0) {
+    if (readPid(0x0C, data, sizeof(data), len) && len > 0) {
         return true;
     }
     len = 0;
-    return readPid(0x00, data, len) && len > 0;
+    return readPid(0x00, data, sizeof(data), len) && len > 0;
 }
 
 bool ObdSession::readDtcs(std::vector<std::pair<std::string, std::string>>& dtcs) {
@@ -185,9 +207,9 @@ bool ObdSession::readVin(char* vin_out, size_t vin_len) {
     uint8_t bytes[96];
     size_t blen = 0;
     parseHexBytes(r.payload, bytes, sizeof(bytes), blen);
-    uint8_t vin_bytes[32];
+    uint8_t vin_bytes[64];
     size_t vlen = 0;
-    if (!extractModePid(bytes, blen, 0x09, 0x02, vin_bytes, vlen)) {
+    if (!extractModePid(bytes, blen, 0x09, 0x02, vin_bytes, sizeof(vin_bytes), vlen)) {
         return false;
     }
     size_t pos = 0;
